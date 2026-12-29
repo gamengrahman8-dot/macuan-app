@@ -1,0 +1,33 @@
+name: Release APK
+on:
+  workflow_dispatch:
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o app.zip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/key.jks"
+          STORE_FILE="$RUNNER_TEMP/key.jks" gradle assembleRelease
+      - name: Check signature
+        run: |
+          SIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          $SIGNER verify --print-certs build/outputs/apk/release/*.apk | grep -i DF89C33646CA41AFDF2BEB5563BA574716E03864CC96AB7396183B9C8D725CE1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macuan-apk
+          path: build/outputs/apk/release/*.apk
